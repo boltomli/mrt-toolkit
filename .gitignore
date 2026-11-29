@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# Generated audio (smoke tests, batches, benches)
+mcp/outputs/
+bench/out/
+*.wav
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
