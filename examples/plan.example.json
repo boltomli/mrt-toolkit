@@ -1,0 +1,10 @@
+{
+  "model": "mrt2_small",
+  "out_dir": "mcp/outputs",
+  "items": [
+    { "prompt": "calm ambient forest, sparse piano", "duration_s": 60, "name": "forest_night_calm" },
+    { "prompt": "driving percussion, tense strings", "duration_s": 60, "name": "forest_night_combat" },
+    { "prompt": "dark brooding drone, low brass swell", "duration_s": 60, "name": "forest_night_threat" },
+    { "prompt": "warm major arpeggios, soft strings, triumphant", "duration_s": 60, "name": "forest_dawn_resolve" }
+  ]
+}

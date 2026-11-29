@@ -4,6 +4,7 @@ Usage:
     python bench/bench.py            # full perf run: load, embed, JIT, steady-state RTF, prompt switch
     python bench/bench.py perf       # same as above
     python bench/bench.py verify     # 4s long-chunk RTF + non-silent output check
+    python bench/bench.py shapes     # does a new clip length re-compile? (design.md TBD-7)
     python bench/bench.py --size mrt2_base perf
 
 Numbers land in docs/design.md §8 — re-run and update that table after changing
@@ -105,18 +106,60 @@ def verify(size: str = "mrt2_small") -> dict:
     }
 
 
+def shapes(size: str = "mrt2_small", frames: str = "25,100,250") -> dict:
+    """Time each clip length twice: a second run that is much faster means run 1
+    recompiled. Answers "do different duration_s values each pay a JIT?" (TBD-7),
+    which decides whether mrt_estimate can extrapolate linearly for mixed lengths.
+
+    Run this on an idle, cool machine: RTF shifts with thermals and background load,
+    so interleaved comparisons must be made back to back in one session."""
+    from magenta_rt.config import MUSICCOCA
+
+    lengths = [int(part) for part in frames.split(",") if part.strip()]
+    mrt, load_s = _load(size)
+    results: dict = {"size": size, "load_s": load_s, "runs": {}}
+
+    for length in lengths:
+        emb = mrt.embed_style(PROMPT_A, use_mapper=True)
+        _, state = mrt.generate(conditioning={MUSICCOCA.key: emb}, frames=5)
+        times = []
+        for _ in range(2):
+            started = time.perf_counter()
+            _, state = mrt.generate(
+                conditioning={MUSICCOCA.key: emb}, frames=length, state=state
+            )
+            times.append(round(time.perf_counter() - started, 2))
+        results["runs"][f"frames_{length}"] = {
+            "audio_s": round(length / 25, 2),
+            "run1_s": times[0],
+            "run2_s": times[1],
+            "run1_rtf": round(times[0] / (length / 25), 2),
+            "run2_rtf": round(times[1] / (length / 25), 2),
+            "recompiled": times[0] > times[1] * 2,
+        }
+    return results
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "command", nargs="?", default="perf", choices=["perf", "verify"]
+        "command", nargs="?", default="perf", choices=["perf", "verify", "shapes"]
     )
     parser.add_argument(
         "--size", default="mrt2_small", help="checkpoint size, e.g. mrt2_small"
     )
+    parser.add_argument(
+        "--frames", default="25,100,250", help="shapes command: clip lengths to time"
+    )
     args = parser.parse_args()
 
-    run = perf if args.command == "perf" else verify
-    print(json.dumps(run(args.size), indent=2))
+    if args.command == "perf":
+        run = lambda: perf(args.size)  # noqa: E731
+    elif args.command == "verify":
+        run = lambda: verify(args.size)  # noqa: E731
+    else:
+        run = lambda: shapes(args.size, args.frames)  # noqa: E731
+    print(json.dumps(run(), indent=2))
 
 
 if __name__ == "__main__":
